@@ -113,9 +113,26 @@ const ReportComponent = ({ onReportConfirmation }: Props) => {
             });
 
             if (response.ok) {
-                const reportText = await response.text();
-                console.log(reportText);
+                const responseData = await response.json();
+                console.log('Report extraction response:', responseData);
+                
+                const reportText = responseData.text;
+                const reportId = responseData.reportId;
+                const vectorStored = responseData.vectorStored;
+                
                 setReportData(reportText);
+                
+                // Show success message with vector embedding status
+                if (vectorStored) {
+                    toast({
+                        description: "Report analyzed and vector embeddings created successfully!",
+                    });
+                } else {
+                    toast({
+                        variant: "destructive",
+                        description: "Report analyzed but vector embeddings failed. Chat may have limited functionality.",
+                    });
+                }
                 
                 // Save prescription immediately after successful analysis
                 if (uploadedFileName) {

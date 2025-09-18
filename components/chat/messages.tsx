@@ -12,14 +12,29 @@ type Props = {
 }
 
 const Messages = ({ messages, isLoading, data }: Props) => {
+  // Normalize possible data shapes from API
+  let parsedObject: any | null = null;
+  if (data && !Array.isArray(data)) {
+    if (typeof data === 'string') {
+      try { parsedObject = JSON.parse(data); } catch { parsedObject = null; }
+    } else if (typeof data === 'object') {
+      parsedObject = data as any;
+    }
+  }
+
   return (
     <div className='flex flex-col gap-3 overflow-y-auto max-h-[280px] pr-2'>
       {messages.map((m, index) => {
         return <MessageBox key={index} role={m.role} content={m.content} />
       })}
       
-      {/* Display streaming data */}
-      {data && data.map((item, index) => {
+      {/* Display assistant reply when API returns JSON { text } or stringified JSON */}
+      {parsedObject?.text && (
+        <MessageBox role="assistant" content={parsedObject.text} />
+      )}
+
+      {/* Display streaming/extra data if array */}
+      {Array.isArray(data) && data.map((item, index) => {
         if (item.type === "vector_conversion") {
           return (
             <div key={`vector-${index}`} className="flex justify-start">

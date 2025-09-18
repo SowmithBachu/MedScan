@@ -1,8 +1,6 @@
 import { queryPineconeVectorStore } from "@/utils";
 import { Pinecone } from "@pinecone-database/pinecone";
-// import { Message, OpenAIStream, StreamData, StreamingTextResponse } from "ai";
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { generateText, Message, StreamData, streamText } from "ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 60;
@@ -12,27 +10,15 @@ const pinecone = new Pinecone({
     apiKey: process.env.PINECONE_API_KEY ?? "",
 });
 
-const google = createGoogleGenerativeAI({
-    baseURL: 'https://generativelanguage.googleapis.com/v1beta',
-    apiKey: process.env.GEMINI_API_KEY
-});
-
-// gemini-1.5-pro-latest
-// gemini-1.5-pro-exp-0801
-const model = google('models/gemini-1.5-flash', {
-    safetySettings: [
-        { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
-    ],
-});
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY ?? "");
+const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
 
 export async function POST(req: Request, res: Response) {
-    const data = new StreamData();
-    
     try {
         const reqBody = await req.json();
         console.log(reqBody);
 
-        const messages: Message[] = reqBody.messages;
+        const messages: any[] = reqBody.messages;
         const userQuestion = `${messages[messages.length - 1].content}`;
 
         const reportData: string = reqBody.data.reportData;
@@ -60,35 +46,13 @@ export async function POST(req: Request, res: Response) {
   \n\n**Answer:**
   `;
 
-        data.append({
-            retrievals: retrievals
-        });
+        const result = await model.generateContent(finalPrompt);
+        const text = result.response.text();
 
-        const result = await streamText({
-            model: model,
-            prompt: finalPrompt,
-            onFinish() {
-                data.close();
-            }
-        });
-
-        return result.toDataStreamResponse({ data });
+        return new Response(JSON.stringify({ text, retrievals }), { headers: { "Content-Type": "application/json" } });
         
     } catch (error: any) {
         console.error("Error in POST handler:", error);
-        
-        // Handle quota exceeded error
-        if (error.message?.includes('quota') || error.message?.includes('exceeded')) {
-            data.append({
-                error: "API quota exceeded. Please try again tomorrow or upgrade your plan."
-            });
-        } else {
-            data.append({
-                error: "An error occurred while processing your request."
-            });
-        }
-        
-        data.close();
         
         return new Response(JSON.stringify({ 
             error: error.message?.includes('quota') 

@@ -1,7 +1,14 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { Pinecone } from "@pinecone-database/pinecone";
+import { createAndStoreVectorEmbeddings } from "@/utils";
+
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 const model = genAI.getGenerativeModel({
     model: "gemini-1.5-flash",
+});
+
+const pinecone = new Pinecone({
+    apiKey: process.env.PINECONE_API_KEY ?? "",
 });
 
 const prompt = `Attached is an image of a clinical report. 
@@ -42,7 +49,34 @@ export async function POST(req: Request) {
         const textResponse = await generateContentWithRetry(filePart);
 
         console.log("Successfully generated content");
-        return new Response(textResponse, { status: 200 });
+        
+        // Generate unique report ID
+        const reportId = `report_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+        
+        // Create and store vector embeddings
+        console.log("Creating vector embeddings...");
+        const vectorSuccess = await createAndStoreVectorEmbeddings(
+            pinecone,
+            'key2', // index name
+            'diagnosis2', // namespace
+            textResponse,
+            reportId
+        );
+        
+        if (vectorSuccess) {
+            console.log("Successfully created and stored vector embeddings");
+        } else {
+            console.warn("Failed to create vector embeddings, but text extraction succeeded");
+        }
+        
+        return new Response(JSON.stringify({ 
+            text: textResponse,
+            reportId: reportId,
+            vectorStored: vectorSuccess
+        }), { 
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+        });
     } catch (error: any) {
         console.error("Error in extractreportgemini:", error);
         
